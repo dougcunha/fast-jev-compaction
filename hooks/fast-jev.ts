@@ -35,6 +35,7 @@ const HOOK_DEFAULTS = {
   apiKeyEnv: 'TYPESAFE_API_KEY',
   autoAction: 'compact' as AutoAction,
   trigger: 'percent' as Trigger,
+  handoffReply: 'wait' as HandoffReply,
 };
 
 /** What `turn.complete` does at `compactAtPercent`. */
@@ -48,6 +49,14 @@ const AUTO_ACTIONS: readonly AutoAction[] = ['compact', 'handoff', 'off'];
  */
 export type Trigger = 'percent' | 'cost';
 const TRIGGERS: readonly Trigger[] = ['percent', 'cost'];
+
+/**
+ * What the first prompt of a handoff asks the new session: confirm the history
+ * and wait for the person (`wait`), or confirm it and continue the work
+ * (`continue`), for a handoff that another plugin starts without a person.
+ */
+export type HandoffReply = 'wait' | 'continue';
+const HANDOFF_REPLIES: readonly HandoffReply[] = ['wait', 'continue'];
 
 export type HookFetchInit = {
   method?: string;
@@ -75,6 +84,8 @@ export type HookConfig = CompactOptions &
   baseUrl?: string;
   /** What `turn.complete` does at `compactAtPercent`: `/compact`, `/jev-handoff` or nothing. */
   autoAction: AutoAction;
+  /** What the first prompt of the new session asks after a handoff. */
+  handoffReply: HandoffReply;
   compactAtPercent: number;
   minReductionRatio: number;
   model: string;
@@ -124,6 +135,9 @@ export function resolveHookConfig(options: PluginOptions): HookConfig {
     autoAction:
       AUTO_ACTIONS.find((action) => action === optionString(options, 'autoAction')) ??
       HOOK_DEFAULTS.autoAction,
+    handoffReply:
+      HANDOFF_REPLIES.find((reply) => reply === optionString(options, 'handoffReply')) ??
+      HOOK_DEFAULTS.handoffReply,
   };
   const apiKey = optionString(options, 'apiKey');
   if (apiKey) config.apiKey = apiKey;
@@ -384,9 +398,25 @@ export function renderHandoff(messages: readonly Message[], source: string): str
   return parts.join('\n');
 }
 
+/**
+ * The reply a `/jev-handoff` run asks for: `handoffReply` when another plugin
+ * runs the command, and always `wait` when the person typed it.
+ */
+export function replyForOrigin(origin: { kind: string } | undefined, handoffReply: HandoffReply): HandoffReply {
+  return origin?.kind === 'plugin' ? handoffReply : 'wait';
+}
+
 /** The first prompt of the new session: the history inline, or a pointer to its file when too long. */
-export function handoffSeed(markdown: string, file: string, count: number): string {
-  const reply = `Reply with one line, "Context loaded: ${count} messages.", and wait for the next instruction.`;
+export function handoffSeed(
+  markdown: string,
+  file: string,
+  count: number,
+  handoffReply: HandoffReply = 'wait',
+): string {
+  const reply =
+    handoffReply === 'continue'
+      ? `Start your reply with one line, "Context loaded: ${count} messages.", then continue the work of the previous session from where it stopped.`
+      : `Reply with one line, "Context loaded: ${count} messages.", and wait for the next instruction.`;
   if (markdown.length <= INLINE_SEED_MAX_CHARS) return `${markdown}\n\n---\n\n${reply}`;
   return `The history of the previous session is in ${file}. Read the whole file first. ${reply}`;
 }
@@ -547,7 +577,7 @@ async function runHandoff(
   await $.command.run({ command: 'clear', args: '' });
   await waitForSessionSwitch($, sessionId);
   try {
-    await $.prompt.submit({ text: handoffSeed(markdown, file, result.messages.length) });
+    await $.prompt.submit({ text: handoffSeed(markdown, file, result.messages.length, config.handoffReply) });
   } catch (error) {
     notify(
       $,
@@ -637,9 +667,10 @@ export const register: Register = (on: On, options: PluginOptions) => {
 
   on('command.run', { command: HANDOFF_COMMAND }, async ($, event) => {
     const threshold = handoffThreshold(event.args);
+    const handoffReply = replyForOrigin(event.origin, configured.handoffReply);
     // $.command.run rejects inside a hook the turn waits on, so the work runs after it.
     $.clock.after(HANDOFF_DELAY_MS, () => {
-      runHandoff($, configured, threshold, false, state).catch((error: unknown) => {
+      runHandoff($, { ...configured, handoffReply }, threshold, false, state).catch((error: unknown) => {
         notify($, `handoff failed (${error instanceof Error ? error.message : String(error)})`);
       });
     });

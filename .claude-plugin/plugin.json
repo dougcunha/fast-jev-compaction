@@ -1,6 +1,6 @@
 {
   "name": "fast-jev-compaction",
-  "version": "0.3.0-openrouter.3",
+  "version": "0.3.0-openrouter.4",
   "description": "Verbatim Jev-guided compaction for Claude Code sessions.",
   "license": "MIT",
   "userConfig": {
@@ -45,6 +45,12 @@
       "title": "Automatic action",
       "description": "What happens when the context reaches compactAtPercent: compact (/compact), handoff (/jev-handoff) or off.",
       "default": "compact"
+    },
+    "handoffReply": {
+      "type": "string",
+      "title": "Handoff reply",
+      "description": "What the first prompt of the new session asks when another plugin, such as ContextBrake, runs /jev-handoff: wait (confirm the history and wait for you) or continue (confirm it and continue the work). A /jev-handoff that you type always waits.",
+      "default": "wait"
     },
     "trigger": {
       "type": "string",

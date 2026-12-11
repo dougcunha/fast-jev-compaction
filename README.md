@@ -291,7 +291,13 @@ shrinks does not hand off on every turn.
 | `handoff` | `/jev-handoff` |
 | `off` | nothing |
 
-The new session answers `Context loaded: N messages.` and waits. If Jev fails,
+The new session answers `Context loaded: N messages.` and waits. With the
+`handoffReply` plugin option set to `continue`, a handoff that another plugin
+starts answers the same line and then continues the work of the previous
+session, without a keystroke. A `/jev-handoff` that you type always waits. For example, ContextBrake can run
+`/jev-handoff` instead of `/clear` when an agent ends its reply with
+`[REQUEST_SESSION_RESET]` (its `autoRestart.restartCommand` set to
+`jev-handoff` and `autoRestart.seed` set to `none`). If Jev fails,
 nothing is cleared; if the first prompt fails, a toast names the file. The
 `session.start` hook registers the command, and its `command.run` hook defers
 the work with `$.clock.after`, because `$.command.run` rejects inside a hook the

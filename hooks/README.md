@@ -59,6 +59,7 @@ The plugin declares these `userConfig` values in
 | `baseUrl` | `https://api.typesafe.ai/v1/systemone` |
 | `apiKeyEnv` | `TYPESAFE_API_KEY` |
 | `autoAction` | `compact` |
+| `handoffReply` | `wait` |
 | `trigger` | `percent` |
 | `inputPricePerMTok` | `3` |
 | `cacheReadMultiplier` | `0.1` |
@@ -77,7 +78,7 @@ One endpoint, such as OpenRouter's `https://openrouter.ai/api/v1/systemone`;
 see the root README for the providers.
 
 Every option except `apiKey`, `apiKeyEnv`, `autoAction`, `baseUrl`, `compactAtPercent`,
-`minReductionRatio` and `model` is passed straight to the library; see the root README for what they
+`handoffReply`, `minReductionRatio` and `model` is passed straight to the library; see the root README for what they
 do. The `session.compact` hook runs the Jev requests concurrently. If Jev fails,
 the response is malformed, the key is unavailable, the history cannot be
 fitted into the state budget, or the estimated reduction is below
@@ -94,7 +95,9 @@ the session with the same library, writes the kept history to a file, runs
 `/clear` and submits the history as the new session's first prompt. With
 `autoAction` set to `handoff`, the `turn.complete` hook runs the handoff instead
 of `/compact` at `compactAtPercent` (main-session turns only); `off` disables
-the automatic action. See the root README.
+the automatic action. `handoffReply` sets what the first prompt asks when
+another plugin runs `/jev-handoff` (`origin.kind` is `plugin`): `wait` for the
+person, or `continue` the work. A typed `/jev-handoff` always waits. See the root README.
 
 The same hook registers `/jev-cost`, which prints the cost of keeping the
 context against the cost of pruning it, with a verdict. With `trigger` set to

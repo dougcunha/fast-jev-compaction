@@ -5,6 +5,7 @@ import {
   decisionLog,
   decisionLogLines,
   handoffSeed,
+  replyForOrigin,
   handoffThreshold,
   parseCostArgs,
   recordKeepRatio,
@@ -76,6 +77,7 @@ describe('hook config', () => {
       model: 'jev-latest',
       apiKeyEnv: 'TYPESAFE_API_KEY',
       autoAction: 'compact',
+      handoffReply: 'wait',
     });
     expect(
       resolveHookConfig({ apiKey: 'k', keepThreshold: 0.3, maxStateTokens: 1000, model: 'jev-x', goal: 'g', compactAtPercent: 'no' }),
@@ -91,12 +93,16 @@ describe('hook config', () => {
       minReductionRatio: 0.25,
       apiKeyEnv: 'TYPESAFE_API_KEY',
       autoAction: 'compact',
+      handoffReply: 'wait',
     });
     expect(
       resolveHookConfig({ baseUrl: 'https://openrouter.ai/api/v1/systemone', apiKeyEnv: 'OPENROUTER_API_KEY' }),
     ).toMatchObject({ baseUrl: 'https://openrouter.ai/api/v1/systemone', apiKeyEnv: 'OPENROUTER_API_KEY' });
     expect(resolveHookConfig({ autoAction: 'handoff' }).autoAction).toBe('handoff');
     expect(resolveHookConfig({ autoAction: 'summary' }).autoAction).toBe('compact');
+    expect(resolveHookConfig({}).handoffReply).toBe('wait');
+    expect(resolveHookConfig({ handoffReply: 'continue' }).handoffReply).toBe('continue');
+    expect(resolveHookConfig({ handoffReply: 'stop' }).handoffReply).toBe('wait');
     expect(resolveHookConfig({ trigger: 'cost', expectedTurns: 4, jevCostUsd: 'x' })).toMatchObject({
       trigger: 'cost',
       expectedTurns: 4,
@@ -304,5 +310,21 @@ describe('handoff', () => {
     const seed = handoffSeed('x'.repeat(100_001), 'f.md', 3);
     expect(seed).toMatch(/^The history of the previous session is in f\.md\./);
     expect(seed.length).toBeLessThan(300);
+  });
+
+  it('uses handoffReply only when another plugin runs the command', () => {
+    expect(replyForOrigin({ kind: 'plugin' }, 'continue')).toBe('continue');
+    expect(replyForOrigin({ kind: 'composer' }, 'continue')).toBe('wait');
+    expect(replyForOrigin(undefined, 'continue')).toBe('wait');
+    expect(replyForOrigin({ kind: 'plugin' }, 'wait')).toBe('wait');
+  });
+
+  it('asks the new session to continue the work when handoffReply is continue', () => {
+    expect(handoffSeed('history', 'f.md', 3, 'continue')).toBe(
+      'history\n\n---\n\nStart your reply with one line, "Context loaded: 3 messages.", then continue the work of the previous session from where it stopped.',
+    );
+    const seed = handoffSeed('x'.repeat(100_001), 'f.md', 3, 'continue');
+    expect(seed).toMatch(/^The history of the previous session is in f\.md\. Read the whole file first\. Start your reply/);
+    expect(seed).toMatch(/then continue the work of the previous session from where it stopped\.$/);
   });
 });
