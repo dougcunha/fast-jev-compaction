@@ -331,6 +331,32 @@ and `--base-url` defaults to that provider's endpoint. The file goes to
 (`pwsh`), so the launch is Windows-only; with `--no-launch` the script prints
 the `claude` command instead. The old session stays open.
 
+## Codex CLI in Herdr on Windows
+
+Use `!jev-handoff` at an empty Codex prompt. The leading `!` runs a local shell command. An optional threshold such as `!jev-handoff 0.3` keeps more tool results. Wait for the new chat to load before typing.
+
+The helper reads the rollout for `CODEX_THREAD_ID`, excluding the shell turn that invoked it. It uses Jev through OpenCode Go (`OPENCODE_API_KEY`, model `jev-1.16`). Jev receives conversation and tool data for scoring. No Codex model request is needed in the source chat. The helper saves Markdown under `CODEX_HOME/jev-handoffs` (default `~/.codex/jev-handoffs`), runs `/clear`, and checks that the session ID changed before asking the new chat to read the file. The new chat uses model tokens. If delivery stops, check the adjacent `.status` file and the terminal before retrying.
+
+This integration targets the English Codex CLI 0.180 terminal UI, Herdr, Node 22 or later and local JSONL rollouts. Run `npm ci` and `npm run build` first. Place two Windows command files on the user PATH. In `jev-handoff.cmd`, use `@node "<absolute path to scripts/codex-handoff.mjs>" %*`. In `jevverify.cmd`, use `@echo JEV-SESSION:%CODEX_THREAD_ID%`. Run the helper tests with `node --test tests/codex-handoff.node.mjs`.
+
+## Antigravity CLI
+
+Run `/fast-jev-compaction:jev-handoff` (or `/jev-handoff`, with an optional threshold like `0.3` to keep more tool calls and results) inside Antigravity CLI (`agy`).
+
+The plugin registers the `/fast-jev-compaction:jev-handoff` skill and a `PreInvocation` hook (`scripts/agy-handoff.mjs --hook`). On `invocationNum === 0`, the hook reads `transcript_full.jsonl`, prunes tool calls and results with Jev, writes the verbatim Markdown handoff to `~/.gemini/antigravity-cli/jev-handoffs/`, and returns `terminationBehavior: "terminate"` so the LLM is never called on the old context.
+
+Inside Herdr (`HC_TERMINAL_ID` pointing to an `antigravity` terminal), a detached worker clears the session with `/clear`, confirms the clear (session ID change or marker disappearing from the screen), and sends the prompt to read the handoff file. Outside Herdr, the hook prints the file path and copy-paste `/clear` instructions.
+
+Provider priority is `OPENCODE_API_KEY` (`https://opencode.ai/zen/go/v1/systemone`, `jev-1.16`), then `OPENROUTER_API_KEY`, then `TYPESAFE_API_KEY` (override with `JEV_API_KEY_ENV`, `JEV_BASE_URL`, or `JEV_MODEL`).
+
+Setup:
+
+1. Run `npm ci && npm run build`.
+2. Copy `agy-plugin/` to `~/.gemini/config/plugins/fast-jev-compaction/` and replace `<absolute path to scripts/agy-handoff.mjs>` in `hooks.json` with your local path.
+3. Restart `agy` so the new plugin's `hooks.json` is loaded.
+4. Verify discovery with `agy plugin list --json`.
+5. Run `node --test tests/agy-handoff.node.mjs`.
+
 ## Development
 
 ```sh

@@ -1,0 +1,11 @@
+{
+  "fast-jev-handoff": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node \"<absolute path to scripts/agy-handoff.mjs>\" --hook",
+        "timeout": 90
+      }
+    ]
+  }
+}
